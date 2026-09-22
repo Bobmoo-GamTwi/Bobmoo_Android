@@ -6,7 +6,6 @@ import 'package:bobmoo/models/university.dart';
 import 'package:bobmoo/repositories/meal_repository.dart';
 import 'package:bobmoo/services/analytics_service.dart';
 import 'package:bobmoo/utils/app_logger.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -61,26 +60,19 @@ class UnivProvider extends ChangeNotifier {
     // 선택한 학교가 이전에 선택한 학교와 같다면? (변경 안함)
     if (_selectedUniversity == univ) {
       // 아무런 변화 없음
-      if (kDebugMode) {
-        debugPrint(
-          '[UnivProvider] setSelectedUniversity 스킵: 동일한 학교가 다시 선택됨 (id=${univ?.schoolId}, name=${univ?.schoolNameK})',
-        );
-      }
+      AppLogger.i(
+        "학교 업데이트 스킵: 동일한 학교가 다시 선택됨 (id=${univ?.schoolId}, name=${univ?.schoolNameK})",
+        tag: "UnivProvider",
+      );
       return;
     }
 
-    if (kDebugMode) {
-      debugPrint(
-        '[UnivProvider] 학교 변경 감지: Repository를 통해 식단/캐시 무효화 시작',
-      );
-    }
+    AppLogger.i("학교 변경 감지: Repository를 통해 식단 캐시 무효화 시작", tag: "UnivProvider");
 
     // 캐시 정책 책임은 Repository로 위임합니다.
     await locator<MealRepository>().onSchoolChanged();
 
-    if (kDebugMode) {
-      debugPrint('[UnivProvider] Repository 캐시 무효화 완료');
-    }
+    AppLogger.i("캐시 무효화 완료", tag: "UnivProvider");
 
     _selectedUniversity = univ;
 
