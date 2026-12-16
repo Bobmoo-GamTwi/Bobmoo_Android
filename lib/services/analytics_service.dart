@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:amplitude_flutter/amplitude.dart';
+import 'package:bobmoo/utils/app_logger.dart';
 import 'package:amplitude_flutter/configuration.dart';
 import 'package:amplitude_flutter/events/base_event.dart';
 import 'package:amplitude_flutter/events/identify.dart';
@@ -136,9 +137,7 @@ class AnalyticsService {
         value: environment,
       );
     } catch (error) {
-      if (kDebugMode) {
-        debugPrint('[Analytics] Firebase initialize failed: $error');
-      }
+      AppLogger.w('Firebase initialize failed: $error', tag: 'Analytics');
     }
 
     // Amplitude & dotenv 초기화
@@ -158,14 +157,10 @@ class AnalyticsService {
         final identify = Identify()..set('env', environment);
         await _amplitude!.identify(identify);
       } else {
-        if (kDebugMode) {
-          debugPrint('[Analytics] AMPLITUDE_API_KEY is missing in .env');
-        }
+        AppLogger.w('AMPLITUDE_API_KEY is missing in .env', tag: 'Analytics');
       }
     } catch (error) {
-      if (kDebugMode) {
-        debugPrint('[Analytics] Amplitude initialize failed: $error');
-      }
+      AppLogger.w('Amplitude initialize failed: $error', tag: 'Analytics');
     }
   }
 
@@ -410,9 +405,7 @@ class AnalyticsService {
         value: schoolId?.toString(),
       );
     } catch (error) {
-      if (kDebugMode) {
-        debugPrint('[Analytics] setUserProperty failed: $error');
-      }
+      AppLogger.w('setUserProperty failed: $error', tag: 'Analytics');
     }
   }
 
@@ -444,11 +437,10 @@ class AnalyticsService {
     try {
       await _analytics.logEvent(name: name, parameters: parameters);
     } catch (error) {
-      if (kDebugMode) {
-        debugPrint(
-          '[Analytics] Firebase logEvent failed: $name, error: $error',
-        );
-      }
+      AppLogger.w(
+        'Firebase logEvent failed: $name, error: $error',
+        tag: 'Analytics',
+      );
     }
 
     // 2. Amplitude 전송
@@ -465,15 +457,17 @@ class AnalyticsService {
           sessionId: isBackgroundTriggered ? _outOfSessionId : null,
         ),
       );
-      if (kDebugMode && isBackgroundTriggered) {
-        debugPrint('[Analytics] Amplitude out-of-session applied: $name');
-      }
-    } catch (error) {
-      if (kDebugMode) {
-        debugPrint(
-          '[Analytics] Amplitude logEvent failed: $name, error: $error',
+      if (isBackgroundTriggered) {
+        AppLogger.d(
+          'Amplitude out-of-session applied: $name',
+          tag: 'Analytics',
         );
       }
+    } catch (error) {
+      AppLogger.w(
+        'Amplitude logEvent failed: $name, error: $error',
+        tag: 'Analytics',
+      );
     }
   }
 }
