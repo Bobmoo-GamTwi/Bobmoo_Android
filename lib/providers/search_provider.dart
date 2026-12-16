@@ -13,7 +13,7 @@ class SearchProvider extends ChangeNotifier {
   List<University> _allItems = [];
   String _keyword = "";
 
-  bool _isLoading = true;
+  bool _isLoading = false;
   Object? _schoolListLoadError;
 
   final String _url = ApiConstants.schools;
@@ -21,6 +21,9 @@ class SearchProvider extends ChangeNotifier {
 
   // 1. 앱 시작 시 딱 한 번 호출해서 상태를 복원합니다.
   Future<void> init() async {
+    // 이미 로딩 중이라면 중복 호출 방지
+    if (_isLoading) return;
+
     final stopwatch = Stopwatch()..start();
     _isLoading = true;
     _schoolListLoadError = null;
@@ -29,6 +32,7 @@ class SearchProvider extends ChangeNotifier {
     try {
       _allItems = await _loadUniversities();
       _schoolListLoadError = null;
+
       AnalyticsService.instance.logSchoolListLoadResult(
         result: SchoolListLoadResult.success,
         schoolCount: _allItems.length,
@@ -36,11 +40,12 @@ class SearchProvider extends ChangeNotifier {
       );
     } catch (error) {
       _schoolListLoadError = error;
+      _allItems = [];
+
       AnalyticsService.instance.logSchoolListLoadResult(
         result: SchoolListLoadResult.failure,
         loadTimeMs: stopwatch.elapsedMilliseconds,
       );
-      _allItems = [];
     } finally {
       stopwatch.stop();
       _isLoading = false;
