@@ -28,7 +28,7 @@ Screens → Providers → MealRepository → MenuService(HTTP) / Isar(cache)
 - 예외 타입: `NetworkException`, `StaleDataException`
 - 데이터 소스 추적: `MealDataSource` (`dbHit`, `apiFetched`, `dbStaleFallback`)
 - 백그라운드 동기화: Workmanager 6시간 주기 (`fetchMealDataTask`, 네트워크 필요)
-- 홈 위젯 동기화: `HomeWidgetSyncHelper` 사용
+- 홈 위젯 동기화: `WidgetUpdateService` 사용
 
 ## 주요 파일
 
@@ -38,7 +38,7 @@ Screens → Providers → MealRepository → MenuService(HTTP) / Isar(cache)
 | `lib/locator.dart` | GetIt DI 설정 |
 | `lib/repositories/meal_repository.dart` | 캐시/네트워크 오케스트레이션 핵심 |
 | `lib/providers/univ_provider.dart` | 대학 선택 상태 관리(SharedPreferences 저장) |
-| `lib/services/menu_service.dart` | `https://bobmoo.site/api/v1/menu` HTTP 클라이언트 |
+| `lib/services/menu_service.dart` | 메뉴 API HTTP 클라이언트 (주소는 `--dart-define=BASE_URL=...` 필수) |
 | `android/app/build.gradle.kts` | flavor(dev/staging/prod), 서명 설정 |
 
 ## 이슈/브랜치/커밋/PR 규칙

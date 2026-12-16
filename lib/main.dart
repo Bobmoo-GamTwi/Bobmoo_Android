@@ -1,5 +1,6 @@
 import 'package:bobmoo/providers/search_provider.dart';
 import 'package:bobmoo/ui/theme/app_colors.dart';
+import 'package:bobmoo/constants/api_constants.dart';
 import 'package:bobmoo/constants/app_constants.dart';
 import 'package:bobmoo/locator.dart';
 import 'package:bobmoo/models/university.dart';
@@ -11,9 +12,9 @@ import 'package:bobmoo/screens/select_school_screen.dart';
 import 'package:bobmoo/screens/settings_screen.dart';
 import 'package:bobmoo/services/analytics_service.dart';
 import 'package:bobmoo/services/background_service.dart';
+import 'package:bobmoo/utils/app_logger.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -24,6 +25,10 @@ import 'package:workmanager/workmanager.dart';
 void main() async {
   // Flutter 바인딩 초기화
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (ApiConstants.baseUrl.isEmpty) {
+    throw StateError('--dart-define=BASE_URL=<서버 주소> 없이 빌드되었습니다.');
+  }
 
   // Firebase 초기화
   await Firebase.initializeApp();
@@ -140,11 +145,10 @@ class BobMooApp extends StatelessWidget {
                 ? "/"
                 : rawRouteName;
 
-            if (kDebugMode) {
-              debugPrint(
-                '[Router] onGenerateRoute raw=$rawRouteName, normalized=$normalizedRouteName, arguments=${settings.arguments}',
-              );
-            }
+            AppLogger.d(
+              'onGenerateRoute raw=$rawRouteName, normalized=$normalizedRouteName, arguments=${settings.arguments}',
+              tag: 'Router',
+            );
             switch (normalizedRouteName) {
               // 앱 시작점
               case "/":
@@ -213,11 +217,10 @@ class BobMooApp extends StatelessWidget {
 
               // 잘못된 라우트 이름
               default:
-                if (kDebugMode) {
-                  debugPrint(
-                    '[Router] Unknown route requested: $normalizedRouteName (raw: $rawRouteName)',
-                  );
-                }
+                AppLogger.w(
+                  'Unknown route requested: $normalizedRouteName (raw: $rawRouteName)',
+                  tag: 'Router',
+                );
                 return MaterialPageRoute(
                   settings: settings,
                   builder: (_) => const Scaffold(
