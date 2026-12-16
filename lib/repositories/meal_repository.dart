@@ -28,6 +28,8 @@ class StaleDataException implements Exception {
     this.originalError,
   });
 
+  MealDataSource get dataSource => MealDataSource.dbStaleFallback;
+
   @override
   String toString() =>
       'StaleDataException: $message (개수: ${staleData.length}건, 원인: $originalError)';
@@ -63,11 +65,16 @@ class MealRepository {
 
   /// 핵심 함수: 특정 날짜의 식단 데이터를 가져옴
   Future<List<Meal>> getMealsForDate(DateTime date) async {
-    return await _fetchMealsWithPolicy(date);
+    return (await getMealsForDateWithSource(date)).meals;
+  }
+
+  /// 분석용: 식단과 데이터 출처를 함께 반환합니다.
+  Future<MealFetchResult> getMealsForDateWithSource(DateTime date) {
+    return _fetchMealsWithPolicy(date);
   }
 
   /// UI에서 Pull-to-Refresh(당겨서 새로고침)를 위한 함수
-  Future<List<Meal>> forceRefreshMeals(DateTime date) async {
+  Future<MealFetchResult> forceRefreshMeals(DateTime date) async {
     return _fetchMealsWithPolicy(date, forceRefresh: true);
   }
 
@@ -85,7 +92,7 @@ class MealRepository {
   /// Throws:
   /// - [StaleDataException]: API 실패 시 로컬 DB의 오래된 식단 데이터를 담아 예외 발생
   /// - [Exception]: API 실패 시 로컬 DB에도 데이터가 전혀 없는 경우 원본 예외 전달
-  Future<List<Meal>> _fetchMealsWithPolicy(
+  Future<MealFetchResult> _fetchMealsWithPolicy(
     DateTime date, {
     bool forceRefresh = false,
   }) async {
@@ -114,7 +121,10 @@ class MealRepository {
           targetDate,
           schoolNameK: schoolNameK,
         );
-        return meals;
+        return MealFetchResult(
+          meals: meals,
+          dataSource: MealDataSource.apiFetched,
+        );
       } catch (e, stackTrace) {
         AppLogger.e("API 호출 실패", error: e, stackTrace: stackTrace, tag: "API");
 
@@ -133,7 +143,10 @@ class MealRepository {
         tag: "CACHE",
       );
 
-      return await fetchFromDb(targetDate);
+      return MealFetchResult(
+        meals: await fetchFromDb(targetDate),
+        dataSource: MealDataSource.dbHit,
+      );
     }
   }
 
@@ -172,7 +185,7 @@ class MealRepository {
     );
 
     // 2. DB에 저장
-    await _saveMenuResponseToDb(menuResponse);
+    await _saveMenuResponseToDb(menuResponse, schoolNameK: schoolNameK);
 
     // 3. DB에 저장된 데이터를 다시 조회하여 반환
     return fetchFromDb(date);
@@ -224,7 +237,10 @@ class MealRepository {
   }
 
   /// response 응답을 DB에 추가
-  Future<void> _saveMenuResponseToDb(MenuResponse response) async {
+  Future<void> _saveMenuResponseToDb(
+    MenuResponse response, {
+    required String schoolNameK,
+  }) async {
     final responseDate = DateUtils.dateOnly(DateTime.parse(response.date));
     final bool isToday = responseDate.isAtSameMomentAs(
       DateUtils.dateOnly(DateTime.now()),
@@ -232,6 +248,9 @@ class MealRepository {
     bool isEmptyResponse = false;
 
     await isar.writeTxn(() async {
+      // 요청 중에 학교가 바뀌었으면 늦게 도착한 이전 학교 응답은 버립니다.
+      if (schoolNameK != _resolveSchoolNameK()) return;
+
       final newMeals = <Meal>[];
 
       // API 응답에 포함된 식당(Cafeteria DTO) 목록을 순회하며 DB 저장용 데이터를 생성합니다.
@@ -283,18 +302,15 @@ class MealRepository {
     Cafeteria cafeteria,
     bool isToday,
   ) async {
-    Restaurant? restaurant = await isar.restaurants
+    final existing = await isar.restaurants
         .where()
         .nameEqualTo(cafeteria.name)
         .findFirst();
+    final restaurant = existing ?? (Restaurant()..name = cafeteria.name);
 
-    // restaurant가 null이면 우항 실행: Restaurant 객체 생성 후 name 설정하여 대입
-    // (null이 아니면 우항을 전혀 실행하지 않고 기존 값을 유지함)
-    restaurant ??= Restaurant()..name = cafeteria.name;
-
-    // 2. 운영시간 초기화 판단 조건:
-    //   '운영시간 데이터가 비어있는 경우("")' OR '오늘 식단 데이터인 경우'
-    final bool hasNoHours = restaurant.breakfastHours.isEmpty;
+    // 새 식당, 운영시간이 빈 식당, 오늘 식단인 경우에만 운영시간을 갱신합니다.
+    // (새 객체의 late 필드는 읽으면 안 되므로 existing 여부를 먼저 확인합니다.)
+    final hasNoHours = existing == null || existing.breakfastHours.isEmpty;
 
     if (isToday || hasNoHours) {
       restaurant
