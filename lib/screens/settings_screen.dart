@@ -100,8 +100,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       _selectedCafeteria = cafeteriaName;
     });
 
-    // 위젯 업데이트
-    await WidgetUpdateService.updateWidget();
+    // 저장된 식단으로 다시 그리기만 하면 되므로 네트워크 조회 없이 갱신합니다.
+    await WidgetUpdateService.refreshAllWidgets();
 
     // async 함수에서 context를 사용할 때는 항상 mounted 여부를 확인하는 것이 안전합니다.
     if (!mounted) return;

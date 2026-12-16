@@ -5,6 +5,7 @@ import 'package:bobmoo/locator.dart';
 import 'package:bobmoo/models/university.dart';
 import 'package:bobmoo/repositories/meal_repository.dart';
 import 'package:bobmoo/services/analytics_service.dart';
+import 'package:bobmoo/services/widget_update_service.dart';
 import 'package:bobmoo/utils/app_logger.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,8 +25,14 @@ class UnivProvider extends ChangeNotifier {
     String? jsonString = prefs.getString(LocalStorageKeys.selectedUniv);
 
     if (jsonString != null) {
-      final json = jsonDecode(jsonString) as Map<String, dynamic>?;
-      final univ = University.tryFromJson(json);
+      University? univ;
+      try {
+        univ = University.tryFromJson(
+          jsonDecode(jsonString) as Map<String, dynamic>?,
+        );
+      } catch (e) {
+        AppLogger.w('저장된 대학교 JSON 디코딩 실패: $e', tag: 'UnivProvider');
+      }
 
       if (univ != null) {
         _selectedUniversity = univ;
@@ -86,6 +93,10 @@ class UnivProvider extends ChangeNotifier {
     } else {
       await prefs.remove(LocalStorageKeys.selectedUniv);
     }
+
+    // 저장 전에 도착한 이전 학교 응답까지 지우기 위해 한 번 더 비웁니다.
+    await locator<MealRepository>().onSchoolChanged();
+    await WidgetUpdateService.clear();
 
     await AnalyticsService.instance.setSelectedSchoolUserProperty(
       _selectedUniversity?.schoolId,

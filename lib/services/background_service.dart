@@ -20,8 +20,11 @@ void callbackDispatcher() {
     // 등록된 작업 이름에 따라 분기 처리합니다.
     switch (task) {
       case fetchMealDataTask:
-        await WidgetUpdateService.updateWidget();
+        // false를 반환하면 WorkManager가 재시도합니다.
+        return WidgetUpdateService.updateWidget(
+          triggerSource: AnalyticsTriggerSource.backgroundWorkmanager,
+        );
     }
-    return Future.value(true);
+    return true;
   });
 }

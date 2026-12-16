@@ -9,6 +9,7 @@ import 'package:bobmoo/models/meal_widget_data.dart';
 import 'package:bobmoo/models/menu_model.dart';
 import 'package:bobmoo/models/university.dart';
 import 'package:bobmoo/repositories/meal_repository.dart';
+import 'package:bobmoo/services/analytics_service.dart';
 import 'package:bobmoo/utils/app_logger.dart';
 import 'package:bobmoo/utils/meal_utils.dart';
 import 'package:home_widget/home_widget.dart';
@@ -18,17 +19,58 @@ import 'package:shared_preferences/shared_preferences.dart';
 class WidgetUpdateService {
   /// 위젯 실행 중복 방지
   static bool _isWidgetUpdateInProgress = false;
+  static bool _rerunRequested = false;
 
-  // 위젯 갱신 로직
-  static Future<void> updateWidget() async {
+  /// 위젯 갱신 로직. 실패하면 false를 반환합니다.
+  ///
+  /// 갱신 중에 다시 호출되면 버리지 않고 끝난 뒤 한 번 더 실행합니다.
+  static Future<bool> updateWidget({
+    AnalyticsTriggerSource triggerSource = AnalyticsTriggerSource.foreground,
+  }) async {
     if (_isWidgetUpdateInProgress) {
-      AppLogger.d("위젯 업데이트 스킵: 기존 업데이트 처리 중", tag: "WIDGET");
-      return;
+      AppLogger.d("위젯 업데이트 예약: 기존 업데이트 처리 중", tag: "WIDGET");
+      _rerunRequested = true;
+      AnalyticsService.instance.logWidgetSync(
+        triggerSource: triggerSource,
+        result: WidgetSyncResult.skippedInProgress,
+      );
+      return true;
     }
 
+    _isWidgetUpdateInProgress = true;
     try {
-      _isWidgetUpdateInProgress = true;
+      bool succeeded;
+      do {
+        _rerunRequested = false;
+        succeeded = await _updateOnce(triggerSource);
+      } while (_rerunRequested);
+      return succeeded;
+    } finally {
+      _isWidgetUpdateInProgress = false;
+    }
+  }
 
+  /// 학교 변경 시 이전 학교 식단이 위젯에 남지 않도록 비웁니다.
+  static Future<void> clear() async {
+    try {
+      await HomeWidget.saveWidgetData<String>(
+        WidgetStorageKeys.widgetData,
+        null,
+      );
+      await refreshAllWidgets();
+    } catch (e, stackTrace) {
+      AppLogger.e(
+        "위젯 초기화 실패",
+        error: e,
+        stackTrace: stackTrace,
+        tag: "WIDGET",
+      );
+    }
+  }
+
+  static Future<bool> _updateOnce(AnalyticsTriggerSource triggerSource) async {
+    int? schoolId;
+    try {
       final repository = locator<MealRepository>();
       final prefs = locator<SharedPreferences>();
 
@@ -54,16 +96,16 @@ class WidgetUpdateService {
       // 선택된 학교가 없거나 데이터가 손상되었으면 종료
       if (targetUniv == null) {
         AppLogger.w("선택한 학교가 없어 위젯 업데이트를 스킵합니다.", tag: "WIDGET");
-        return;
+        return true;
       }
+      schoolId = targetUniv.schoolId;
 
       // 1. 날짜에 해당하는 식단 가져오기
       final mealsForWidget = await repository.getMealsForDate(DateTime.now());
 
-      // 오늘 식단이 비어있으면 종료
-      if (mealsForWidget.isEmpty) {
-        AppLogger.w("오늘 식단이 비어있어 위젯 업데이트를 스킵합니다.", tag: "WIDGET");
-        return;
+      // 조회 중에 학교가 바뀌었으면 저장하지 않습니다.
+      if (prefs.getString(LocalStorageKeys.selectedUniv) != jsonString) {
+        return true;
       }
 
       // 2. 식단을 위젯 데이터에 저장할 수 있게 가공하기
@@ -75,6 +117,13 @@ class WidgetUpdateService {
         "${widgetDatacontainer.cafeterias.length}개 식당 위젯 데이터 업데이트 성공!",
         tag: "WIDGET",
       );
+      AnalyticsService.instance.logWidgetSync(
+        schoolId: schoolId,
+        cafeteriaCount: widgetDatacontainer.cafeterias.length,
+        triggerSource: triggerSource,
+        result: WidgetSyncResult.success,
+      );
+      return true;
     } catch (e, stackTrace) {
       AppLogger.e(
         "위젯 업데이트 에러",
@@ -82,8 +131,12 @@ class WidgetUpdateService {
         stackTrace: stackTrace,
         tag: "WIDGET",
       );
-    } finally {
-      _isWidgetUpdateInProgress = false;
+      AnalyticsService.instance.logWidgetSync(
+        schoolId: schoolId,
+        triggerSource: triggerSource,
+        result: WidgetSyncResult.failure,
+      );
+      return false;
     }
   }
 
@@ -123,10 +176,10 @@ class WidgetUpdateService {
       WidgetStorageKeys.widgetData,
       jsonString,
     );
-    await _refreshAllWidgets();
+    await refreshAllWidgets();
   }
 
-  static Future<void> _refreshAllWidgets() async {
+  static Future<void> refreshAllWidgets() async {
     await HomeWidget.updateWidget(
       qualifiedAndroidName: mealWidgetReceiverClassName,
     );
