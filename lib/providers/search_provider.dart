@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:bobmoo/constants/api_constants.dart';
 import 'package:bobmoo/core/exceptions/network_exceptions.dart';
 import 'package:bobmoo/models/university.dart';
-import 'package:bobmoo/services/analytics_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 
@@ -12,15 +12,17 @@ class SearchProvider extends ChangeNotifier {
   List<University> _allItems = [];
   String _keyword = "";
 
-  bool _isLoading = true;
+  bool _isLoading = false;
   Object? _schoolListLoadError;
 
-  final String _baseUrl = 'https://bobmoo.site/api/v1/schools';
+  final String _url = ApiConstants.schools;
   static const Duration _requestTimeout = Duration(seconds: 5);
 
   // 1. 앱 시작 시 딱 한 번 호출해서 상태를 복원합니다.
   Future<void> init() async {
-    final stopwatch = Stopwatch()..start();
+    // 이미 로딩 중이라면 중복 호출 방지
+    if (_isLoading) return;
+
     _isLoading = true;
     _schoolListLoadError = null;
     notifyListeners();
@@ -28,20 +30,10 @@ class SearchProvider extends ChangeNotifier {
     try {
       _allItems = await _loadUniversities();
       _schoolListLoadError = null;
-      AnalyticsService.instance.logSchoolListLoadResult(
-        result: SchoolListLoadResult.success,
-        schoolCount: _allItems.length,
-        loadTimeMs: stopwatch.elapsedMilliseconds,
-      );
     } catch (error) {
       _schoolListLoadError = error;
-      AnalyticsService.instance.logSchoolListLoadResult(
-        result: SchoolListLoadResult.failure,
-        loadTimeMs: stopwatch.elapsedMilliseconds,
-      );
       _allItems = [];
     } finally {
-      stopwatch.stop();
       _isLoading = false;
       notifyListeners();
     }
@@ -50,7 +42,7 @@ class SearchProvider extends ChangeNotifier {
   Future<List<University>> _loadUniversities() async {
     late final http.Response response;
     try {
-      response = await http.get(Uri.parse(_baseUrl)).timeout(_requestTimeout);
+      response = await http.get(Uri.parse(_url)).timeout(_requestTimeout);
     } on TimeoutException {
       throw const RequestTimeoutException();
     } on SocketException {
@@ -64,7 +56,8 @@ class SearchProvider extends ChangeNotifier {
       final List<dynamic> jsonSchoolList = decoded['data'] ?? [];
 
       return jsonSchoolList
-          .map((json) => University.fromJson(json as Map<String, dynamic>))
+          .map((json) => University.tryFromJson(json as Map<String, dynamic>))
+          .whereType<University>()
           .toList();
     }
 

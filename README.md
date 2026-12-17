@@ -51,7 +51,6 @@
 | Workmanager (Android) | 주기적 백그라운드 동기화로 앱을 열지 않아도 최신 식단 데이터를 유지 |
 | HomeWidget + Android Glance | Flutter-Android 브릿지 기반 위젯 연동으로 홈 화면에서 즉시 식단 확인 가능 |
 | In-App Update (Android) | 유연 업데이트 적용으로 사용자 이탈 없이 최신 기능/수정사항을 빠르게 배포 |
-| Firebase Analytics | 조회/변경/오류/동기화 이벤트를 데이터로 추적해 기능 개선 의사결정을 정량화 |
 
 <br>
 
@@ -152,7 +151,6 @@ fix: #2 api 응답 파싱 오류 수정
     │   └── 📄 meal_repository.dart
     ├── 📁 screens                              # 앱 화면 및 화면 보조 로직
     │   ├── 📄 app_gate.dart
-    │   ├── 📄 home_analytics_helper.dart
     │   ├── 📄 home_screen.dart
     │   ├── 📄 home_widget_sync_helper.dart
     │   ├── 📄 loading_screen.dart
@@ -161,7 +159,6 @@ fix: #2 api 응답 파싱 오류 수정
     │   ├── 📄 settings_screen.dart
     │   └── 📄 splash_screen.dart
     ├── 📁 services                             # 외부 연동/백그라운드 서비스
-    │   ├── 📄 analytics_service.dart
     │   ├── 📄 background_service.dart
     │   ├── 📄 menu_service.dart
     │   └── 📄 widget_service.dart

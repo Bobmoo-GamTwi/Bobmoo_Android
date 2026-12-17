@@ -1,10 +1,11 @@
 import 'dart:convert';
 
+import 'package:bobmoo/constants/storage_keys.dart';
 import 'package:bobmoo/locator.dart';
 import 'package:bobmoo/models/university.dart';
 import 'package:bobmoo/repositories/meal_repository.dart';
-import 'package:bobmoo/services/analytics_service.dart';
-import 'package:flutter/foundation.dart';
+import 'package:bobmoo/services/widget_update_service.dart';
+import 'package:bobmoo/utils/app_logger.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,28 +21,32 @@ class UnivProvider extends ChangeNotifier {
   // 1. 앱 시작 시 딱 한 번 호출해서 상태를 복원합니다.
   Future<void> init() async {
     final prefs = locator<SharedPreferences>();
-    String? jsonString = prefs.getString('selectedUniv');
+    String? jsonString = prefs.getString(LocalStorageKeys.selectedUniv);
 
     if (jsonString != null) {
+      University? univ;
       try {
-        final json = jsonDecode(jsonString) as Map<String, dynamic>?;
-        if (json != null &&
-            json['schoolId'] != null &&
-            json['schoolName'] != null &&
-            json['schoolNameK'] != null &&
-            json['schoolColor'] != null) {
-          _selectedUniversity = University.fromJson(json);
-          _lastUnivColor = _selectedUniversity!.hexToColor();
-        }
-        // 필수 데이터 없으면 그냥 null 유지 → 학교 선택 화면으로 감
+        univ = University.tryFromJson(
+          jsonDecode(jsonString) as Map<String, dynamic>?,
+        );
       } catch (e) {
-        await prefs.remove('selectedUniv'); // 깨진 데이터 삭제
+        AppLogger.w('저장된 대학교 JSON 디코딩 실패: $e', tag: 'UnivProvider');
+      }
+
+      if (univ != null) {
+        _selectedUniversity = univ;
+        _lastUnivColor = univ.hexToColor();
+      } else {
+        AppLogger.w(
+          '저장된 대학교 데이터가 손상되었거나 최신 모델 구조와 일치하지 않아 삭제합니다. (Key: ${LocalStorageKeys.selectedUniv})',
+          tag: 'UnivProvider',
+        );
+
+        // 깨진 데이터 삭제 및 변수 초기화
+        await prefs.remove(LocalStorageKeys.selectedUniv);
+        _selectedUniversity = null;
       }
     }
-
-    await AnalyticsService.instance.setSelectedSchoolUserProperty(
-      _selectedUniversity?.schoolId,
-    );
 
     _isInitialized = true;
     notifyListeners();
@@ -57,40 +62,36 @@ class UnivProvider extends ChangeNotifier {
     // 선택한 학교가 이전에 선택한 학교와 같다면? (변경 안함)
     if (_selectedUniversity == univ) {
       // 아무런 변화 없음
-      if (kDebugMode) {
-        debugPrint(
-          '[UnivProvider] setSelectedUniversity 스킵: 동일한 학교가 다시 선택됨 (id=${univ?.schoolId}, name=${univ?.schoolNameK})',
-        );
-      }
+      AppLogger.i(
+        "학교 업데이트 스킵: 동일한 학교가 다시 선택됨 (id=${univ?.schoolId}, name=${univ?.schoolNameK})",
+        tag: "UnivProvider",
+      );
       return;
     }
 
-    if (kDebugMode) {
-      debugPrint(
-        '[UnivProvider] 학교 변경 감지: Repository를 통해 식단/캐시 무효화 시작',
-      );
-    }
+    AppLogger.i("학교 변경 감지: Repository를 통해 식단 캐시 무효화 시작", tag: "UnivProvider");
 
     // 캐시 정책 책임은 Repository로 위임합니다.
     await locator<MealRepository>().onSchoolChanged();
 
-    if (kDebugMode) {
-      debugPrint('[UnivProvider] Repository 캐시 무효화 완료');
-    }
+    AppLogger.i("캐시 무효화 완료", tag: "UnivProvider");
 
     _selectedUniversity = univ;
 
     // 로컬 저장소에도 저장
     final prefs = locator<SharedPreferences>();
     if (univ != null) {
-      await prefs.setString('selectedUniv', jsonEncode(univ.toJson()));
+      await prefs.setString(
+        LocalStorageKeys.selectedUniv,
+        jsonEncode(univ.toJson()),
+      );
     } else {
-      await prefs.remove('selectedUniv');
+      await prefs.remove(LocalStorageKeys.selectedUniv);
     }
 
-    await AnalyticsService.instance.setSelectedSchoolUserProperty(
-      _selectedUniversity?.schoolId,
-    );
+    // 저장 전에 도착한 이전 학교 응답까지 지우기 위해 한 번 더 비웁니다.
+    await locator<MealRepository>().onSchoolChanged();
+    await WidgetUpdateService.clear();
 
     notifyListeners();
   }

@@ -11,7 +11,7 @@ Screens → Providers (ChangeNotifier)
 Screens → Repository (via GetIt locator)
 Providers → Services (직접 HTTP — SearchProvider)
 Repository → Services + Isar
-Services → External (HTTP, Firebase, HomeWidget)
+Services → External (HTTP, HomeWidget)
 ```
 
 ## WHERE TO LOOK

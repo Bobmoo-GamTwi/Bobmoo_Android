@@ -7,7 +7,7 @@
 ## OVERVIEW
 
 Bobmoo(밥묵자) — 대학 학식 메뉴 조회 Flutter 앱. Android 단일 타깃.
-Clean Architecture + Provider + GetIt DI. Isar 로컬 캐시, Firebase Analytics, Android Glance 홈 위젯.
+Clean Architecture + Provider + GetIt DI. Isar 로컬 캐시, Android Glance 홈 위젯.
 
 ## STRUCTURE
 
@@ -20,13 +20,12 @@ bobmoo_android/
 │   ├── providers/           # ChangeNotifier 상태관리
 │   ├── repositories/        # 캐시/네트워크 오케스트레이션
 │   ├── screens/             # 화면 + 헬퍼 (→ screens/AGENTS.md)
-│   ├── services/            # HTTP/배경작업/위젯/분석 (→ services/AGENTS.md)
+│   ├── services/            # HTTP/배경작업/위젯 (→ services/AGENTS.md)
 │   ├── ui/                  # 공통 컴포넌트 + 테마
 │   └── utils/               # 유틸리티 함수
 ├── android/.../widget/      # Kotlin Glance 위젯 (→ widget/AGENTS.md)
 ├── test/                    # flutter_test 유닛/위젯 테스트
 ├── tool/                    # 코드 생성 스크립트 (README 트리, 타이포 토큰)
-├── docs/analytics/          # Firebase 이벤트 스키마 문서
 ├── .claude/skills/          # AI 에이전트 스킬 (→ 아래 SKILLS 섹션 참조)
 └── .github/                 # 이슈/PR 템플릿 (CI 워크플로우 없음)
 ```
@@ -35,13 +34,13 @@ bobmoo_android/
 
 | Task | Location | Notes |
 |------|----------|-------|
-| 앱 초기화 순서 변경 | `lib/main.dart` | Firebase → Analytics → Locale → GetIt → WorkManager → runApp |
+| 앱 초기화 순서 변경 | `lib/main.dart` | Locale → GetIt → WorkManager → runApp |
 | DI 등록 추가/변경 | `lib/locator.dart` | GetIt 싱글톤. 배경 isolate도 `setupLocator()` 재호출 |
 | 캐시 정책 수정 | `lib/repositories/meal_repository.dart` | 24h TTL, 학교 변경 감지, StaleDataException fallback |
 | 라우팅 추가 | `lib/main.dart` `onGenerateRoute` | Glance 위젯 콜백 경로 정규화 로직 주의 |
 | 위젯 데이터 변경 | `lib/screens/home_widget_sync_helper.dart` → `lib/services/widget_service.dart` | Flutter→Android HomeWidget 브릿지 |
 | 배경 동기화 | `lib/services/background_service.dart` | `@pragma('vm:entry-point')` 유지 필수 |
-| 분석 이벤트 추가 | `lib/services/analytics_service.dart` + `docs/analytics/event_schema.md` | 스키마 문서와 코드 동기화 |
+| 개발용 로그 | `lib/utils/app_logger.dart` | 디버그 빌드에서만 출력 |
 | Isar 스키마 변경 | `lib/collections/*.dart` → `build_runner build` | `.g.dart` 재생성 필수 |
 | Android 위젯 UI | `android/.../widget/ui/` | Jetpack Glance Composable |
 | 브랜치/커밋/PR 규칙 | `.claude/skills/shared/conventions.md` | 단일 소스. git-master 스킬 참조 |
@@ -116,4 +115,3 @@ flutter analyze
 - `android/build.gradle.kts`가 빌드 출력을 `../../build`로 리다이렉트
 - `pubspec.yaml`에 `default-flavor: prod` 설정 — flavor 미지정 시 prod 사용
 - `analysis_options.yaml`: `trailing_commas: preserve` 설정
-- 이벤트 스키마 문서(`docs/analytics/event_schema.md`) v0.8 — 코드와 동기화 상태 확인 필요

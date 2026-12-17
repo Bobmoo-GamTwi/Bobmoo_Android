@@ -1,12 +1,12 @@
 import 'dart:io';
 
+import 'package:bobmoo/constants/storage_keys.dart';
+import 'package:bobmoo/services/widget_update_service.dart';
 import 'package:bobmoo/ui/components/cards/setting_section_card.dart';
 import 'package:bobmoo/ui/theme/app_colors.dart';
 import 'package:bobmoo/models/university.dart';
 import 'package:bobmoo/providers/univ_provider.dart';
-import 'package:bobmoo/services/analytics_service.dart';
 import 'package:bobmoo/ui/theme/app_typography.dart';
-import 'package:bobmoo/services/widget_service.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -70,7 +70,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   Future<void> _loadSelectedCafeteria() async {
     // SharedPreferences 대신 HomeWidget에서 데이터를 직접 읽어옵니다.
     final storedName = await HomeWidget.getWidgetData<String>(
-      'selectedCafeteriaName',
+      WidgetStorageKeys.selectedCafeteriaName,
       defaultValue: _cafeteriaList.first,
     );
     // mounted 체크 추가
@@ -84,14 +84,13 @@ class _SettingsScreenState extends State<SettingsScreen>
   Future<void> _saveSelectedCafeteria(
     String cafeteriaName,
   ) async {
-    final previousCafeteria = _selectedCafeteria;
-    if (previousCafeteria == cafeteriaName) {
+    if (_selectedCafeteria == cafeteriaName) {
       return;
     }
 
     // SharedPreferences 대신 HomeWidget을 사용하여 데이터를 저장합니다.
     await HomeWidget.saveWidgetData<String>(
-      'selectedCafeteriaName',
+      WidgetStorageKeys.selectedCafeteriaName,
       cafeteriaName,
     );
 
@@ -99,18 +98,11 @@ class _SettingsScreenState extends State<SettingsScreen>
       _selectedCafeteria = cafeteriaName;
     });
 
-    // 두 위젯 갱신 + 네이티브 스케줄러 즉시 갱신 신호
-    await WidgetService.refreshAllWidgets();
+    // 저장된 식단으로 다시 그리기만 하면 되므로 네트워크 조회 없이 갱신합니다.
+    await WidgetUpdateService.refreshAllWidgets();
 
     // async 함수에서 context를 사용할 때는 항상 mounted 여부를 확인하는 것이 안전합니다.
     if (!mounted) return;
-
-    final schoolId = context.read<UnivProvider>().selectedUniversity?.schoolId;
-    AnalyticsService.instance.logWidgetDefaultCafeteriaChange(
-      schoolId: schoolId,
-      previousCafeteria: previousCafeteria,
-      newCafeteria: cafeteriaName,
-    );
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -139,7 +131,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           context,
         ).pushNamed<University?>(
           "/select_school",
-          arguments: {'allowBack': true, 'entryPoint': 'settings'},
+          arguments: {'allowBack': true},
         );
 
     if (!mounted) return;
@@ -150,13 +142,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _sendFeedback() async {
-    final schoolId = context.read<UnivProvider>().selectedUniversity?.schoolId;
     final selectedSchool = context.read<UnivProvider>().univName;
-
-    AnalyticsService.instance.logFeedbackTap(
-      schoolId: schoolId,
-      appVersion: _appVersion,
-    );
 
     final osVersion =
         '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
