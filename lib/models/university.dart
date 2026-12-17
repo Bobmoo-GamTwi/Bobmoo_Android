@@ -1,4 +1,4 @@
-import 'package:bobmoo/utils/app_logger.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 class University {
@@ -29,12 +29,7 @@ class University {
     try {
       return University.fromJson(json);
     } catch (e, stackTrace) {
-      AppLogger.e(
-        "University 객체 Json으로부터 파싱 실패",
-        error: e,
-        stackTrace: stackTrace,
-        tag: "University",
-      );
+      if (kDebugMode) debugPrint('University 파싱 실패: $e\n$stackTrace');
       return null;
     }
   }

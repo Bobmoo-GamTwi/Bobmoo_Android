@@ -9,9 +9,8 @@ import 'package:bobmoo/models/meal_widget_data.dart';
 import 'package:bobmoo/models/menu_model.dart';
 import 'package:bobmoo/models/university.dart';
 import 'package:bobmoo/repositories/meal_repository.dart';
-import 'package:bobmoo/services/analytics_service.dart';
-import 'package:bobmoo/utils/app_logger.dart';
 import 'package:bobmoo/utils/meal_utils.dart';
+import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,16 +23,9 @@ class WidgetUpdateService {
   /// 위젯 갱신 로직. 실패하면 false를 반환합니다.
   ///
   /// 갱신 중에 다시 호출되면 버리지 않고 끝난 뒤 한 번 더 실행합니다.
-  static Future<bool> updateWidget({
-    AnalyticsTriggerSource triggerSource = AnalyticsTriggerSource.foreground,
-  }) async {
+  static Future<bool> updateWidget() async {
     if (_isWidgetUpdateInProgress) {
-      AppLogger.d("위젯 업데이트 예약: 기존 업데이트 처리 중", tag: "WIDGET");
       _rerunRequested = true;
-      AnalyticsService.instance.logWidgetSync(
-        triggerSource: triggerSource,
-        result: WidgetSyncResult.skippedInProgress,
-      );
       return true;
     }
 
@@ -42,7 +34,7 @@ class WidgetUpdateService {
       bool succeeded;
       do {
         _rerunRequested = false;
-        succeeded = await _updateOnce(triggerSource);
+        succeeded = await _updateOnce();
       } while (_rerunRequested);
       return succeeded;
     } finally {
@@ -59,17 +51,11 @@ class WidgetUpdateService {
       );
       await refreshAllWidgets();
     } catch (e, stackTrace) {
-      AppLogger.e(
-        "위젯 초기화 실패",
-        error: e,
-        stackTrace: stackTrace,
-        tag: "WIDGET",
-      );
+      if (kDebugMode) debugPrint("위젯 초기화 실패: $e\n$stackTrace");
     }
   }
 
-  static Future<bool> _updateOnce(AnalyticsTriggerSource triggerSource) async {
-    int? schoolId;
+  static Future<bool> _updateOnce() async {
     try {
       final repository = locator<MealRepository>();
       final prefs = locator<SharedPreferences>();
@@ -83,23 +69,15 @@ class WidgetUpdateService {
           final json = jsonDecode(jsonString) as Map<String, dynamic>?;
           targetUniv = University.tryFromJson(json);
         } catch (e, stackTrace) {
-          AppLogger.e(
-            "대학교 JSON 디코딩 실패",
-            error: e,
-            stackTrace: stackTrace,
-            tag: "WIDGET",
-          );
+          if (kDebugMode) debugPrint("대학교 JSON 디코딩 실패: $e\n$stackTrace");
           targetUniv = null;
         }
       }
 
       // 선택된 학교가 없거나 데이터가 손상되었으면 종료
       if (targetUniv == null) {
-        AppLogger.w("선택한 학교가 없어 위젯 업데이트를 스킵합니다.", tag: "WIDGET");
         return true;
       }
-      schoolId = targetUniv.schoolId;
-
       // 1. 날짜에 해당하는 식단 가져오기
       final mealsForWidget = await repository.getMealsForDate(DateTime.now());
 
@@ -112,30 +90,9 @@ class WidgetUpdateService {
       final widgetDatacontainer = _buildWidgetData(mealsForWidget);
 
       await _saveAllCafeteriasWidgetData(widgetDatacontainer);
-
-      AppLogger.i(
-        "${widgetDatacontainer.cafeterias.length}개 식당 위젯 데이터 업데이트 성공!",
-        tag: "WIDGET",
-      );
-      AnalyticsService.instance.logWidgetSync(
-        schoolId: schoolId,
-        cafeteriaCount: widgetDatacontainer.cafeterias.length,
-        triggerSource: triggerSource,
-        result: WidgetSyncResult.success,
-      );
       return true;
     } catch (e, stackTrace) {
-      AppLogger.e(
-        "위젯 업데이트 에러",
-        error: e,
-        stackTrace: stackTrace,
-        tag: "WIDGET",
-      );
-      AnalyticsService.instance.logWidgetSync(
-        schoolId: schoolId,
-        triggerSource: triggerSource,
-        result: WidgetSyncResult.failure,
-      );
+      if (kDebugMode) debugPrint("위젯 업데이트 에러: $e\n$stackTrace");
       return false;
     }
   }

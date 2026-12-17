@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:bobmoo/constants/api_constants.dart';
 import 'package:bobmoo/core/exceptions/network_exceptions.dart';
 import 'package:bobmoo/models/university.dart';
-import 'package:bobmoo/services/analytics_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 
@@ -24,7 +23,6 @@ class SearchProvider extends ChangeNotifier {
     // 이미 로딩 중이라면 중복 호출 방지
     if (_isLoading) return;
 
-    final stopwatch = Stopwatch()..start();
     _isLoading = true;
     _schoolListLoadError = null;
     notifyListeners();
@@ -32,22 +30,10 @@ class SearchProvider extends ChangeNotifier {
     try {
       _allItems = await _loadUniversities();
       _schoolListLoadError = null;
-
-      AnalyticsService.instance.logSchoolListLoadResult(
-        result: SchoolListLoadResult.success,
-        schoolCount: _allItems.length,
-        loadTimeMs: stopwatch.elapsedMilliseconds,
-      );
     } catch (error) {
       _schoolListLoadError = error;
       _allItems = [];
-
-      AnalyticsService.instance.logSchoolListLoadResult(
-        result: SchoolListLoadResult.failure,
-        loadTimeMs: stopwatch.elapsedMilliseconds,
-      );
     } finally {
-      stopwatch.stop();
       _isLoading = false;
       notifyListeners();
     }

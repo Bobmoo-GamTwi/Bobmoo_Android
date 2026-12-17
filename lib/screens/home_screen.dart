@@ -2,9 +2,7 @@ import 'package:bobmoo/collections/meal_collection.dart';
 import 'package:bobmoo/locator.dart';
 import 'package:bobmoo/providers/univ_provider.dart';
 import 'package:bobmoo/repositories/meal_repository.dart';
-import 'package:bobmoo/screens/home_analytics_helper.dart';
 import 'package:bobmoo/screens/home_meal_loader.dart';
-import 'package:bobmoo/services/analytics_service.dart';
 import 'package:bobmoo/services/in_app_update_service.dart';
 import 'package:bobmoo/services/widget_update_service.dart';
 import 'package:bobmoo/ui/components/home/date_swipe_switcher.dart';
@@ -38,25 +36,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   DateTime _selectedDate = DateTime.now();
 
   int _dateTransitionDirection = 1; // 1: 다음날(왼쪽 스와이프), -1: 이전날
-  final HomeAnalyticsHelper _analyticsHelper = HomeAnalyticsHelper();
   late final HomeMealLoader _loader = HomeMealLoader(
     repository: locator<MealRepository>(),
-    analytics: _analyticsHelper,
     onStale: _showStaleDataSnackbar,
   );
 
   /// 선택한 날짜의 식단 조회를 시작합니다.
-  void _reloadMeals() {
+  void _reloadMeals({bool forceRefresh = false}) {
     // 뒤늦게 실패한 이전 요청이 현재 화면에 에러를 띄우지 않도록 순번을 확인합니다.
     final seq = ++_requestSeq;
     _mealLoadError = null;
     // Future가 실패하면 unhandled로 취급되므로 _mealLoadError 기반으로 통제합니다.
-    _mealFuture = _loader.load(_selectedDate, _currentSchoolId).catchError((
-      Object e,
-    ) {
-      if (seq == _requestSeq) _mealLoadError = e;
-      return <Meal>[];
-    });
+    _mealFuture = _loader
+        .load(_selectedDate, forceRefresh: forceRefresh)
+        .catchError((Object e) {
+          if (seq == _requestSeq) _mealLoadError = e;
+          return <Meal>[];
+        });
   }
 
   /// 화면이 처음 나타날 때 데이터 불러오기
@@ -127,21 +123,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     _lastKnownSchoolId = nextSchoolId;
 
-    _analyticsHelper.setMealRequestContext(
-      requestType: MealApiRequestType.universityChanged,
-    );
-    // 학교 컨텍스트가 바뀌므로 empty/error 상태 노출 가드를 초기화합니다.
-    _analyticsHelper.resetStateExposureGuards();
-
     setState(() {
       // 학교 변경 직후에는 새 학교의 오늘 식단을 기본 컨텍스트로 보여줍니다.
       _selectedDate = DateUtils.dateOnly(DateTime.now());
       _reloadMeals();
     });
   }
-
-  int? get _currentSchoolId =>
-      context.read<UnivProvider>().selectedUniversity?.schoolId;
 
   void _showStaleDataSnackbar(String message) {
     // SnackBar는 build가 완료된 후에 띄워야 하므로 addPostFrameCallback 사용
@@ -160,19 +147,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
-  void _changeDate(DateTime nextDate, AnalyticsChangeSource changeSource) {
-    _analyticsHelper.setMealRequestContext(
-      requestType: MealApiRequestType.dateChange,
-      changeSource: changeSource,
-    );
-    _analyticsHelper.logDateChangeIfNeeded(
-      schoolId: _currentSchoolId,
-      previousDate: _selectedDate,
-      nextDate: nextDate,
-      changeSource: changeSource,
-    );
-    _analyticsHelper.resetStateExposureGuards();
-
+  void _changeDate(DateTime nextDate) {
     setState(() {
       _dateTransitionDirection = nextDate.isAfter(_selectedDate) ? 1 : -1;
       _selectedDate = nextDate;
@@ -182,10 +157,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Pull-to-Refresh(당겨서 새로고침)을 위한 새로고침 함수
   Future<void> _refreshMeals() async {
-    _analyticsHelper.setMealRequestContext(
-      requestType: MealApiRequestType.userPullToRefresh,
-    );
-    setState(_reloadMeals);
+    setState(() => _reloadMeals(forceRefresh: true));
   }
 
   /// 날짜 선택 함수
@@ -197,7 +169,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       lastDate: DateTime(2030),
     );
     if (picked != null && picked != _selectedDate && mounted) {
-      _changeDate(picked, AnalyticsChangeSource.picker);
+      _changeDate(picked);
     }
   }
 
@@ -212,11 +184,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // 에러 발생(throw 대신 _mealLoadError로 제어)
     final error = _mealLoadError;
     if (error != null) {
-      _analyticsHelper.logErrorStateIfNeeded(
-        schoolId: _currentSchoolId,
-        selectedDate: _selectedDate,
-        error: error,
-      );
       final ui = NetworkErrorUiMapper.toUiModel(error);
       return SliverFillRemaining(
         hasScrollBody: false,
@@ -233,10 +200,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // 데이터 없을 시 비어있음 표시
     final meals = snapshot.data;
     if (meals == null || meals.isEmpty) {
-      _analyticsHelper.logEmptyStateIfNeeded(
-        schoolId: _currentSchoolId,
-        selectedDate: _selectedDate,
-      );
       return const SliverFillRemaining(
         hasScrollBody: false,
         child: MealEmptyState(),
@@ -251,10 +214,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       builder: (context, snapshot) {
         return DateSwipeSwitcher(
           direction: _dateTransitionDirection,
-          onSwipe: (days) => _changeDate(
-            _selectedDate.add(Duration(days: days)),
-            AnalyticsChangeSource.swipe,
-          ),
+          onSwipe: (days) =>
+              _changeDate(_selectedDate.add(Duration(days: days))),
           child: CustomScrollView(
             key: ValueKey(DateFormat('yyyy-MM-dd').format(_selectedDate)),
             physics: const BouncingScrollPhysics(

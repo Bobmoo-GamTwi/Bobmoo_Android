@@ -10,11 +10,8 @@ import 'package:bobmoo/screens/home_screen.dart';
 import 'package:bobmoo/screens/onboarding_screen.dart';
 import 'package:bobmoo/screens/select_school_screen.dart';
 import 'package:bobmoo/screens/settings_screen.dart';
-import 'package:bobmoo/services/analytics_service.dart';
 import 'package:bobmoo/services/background_service.dart';
-import 'package:bobmoo/utils/app_logger.dart';
-import 'package:firebase_analytics/firebase_analytics.dart';
-import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -29,10 +26,6 @@ void main() async {
   if (ApiConstants.baseUrl.isEmpty) {
     throw StateError('--dart-define=BASE_URL=<서버 주소> 없이 빌드되었습니다.');
   }
-
-  // Firebase 초기화
-  await Firebase.initializeApp();
-  await AnalyticsService.instance.initialize();
 
   // 한국어 로케일데이터 추가
   await initializeDateFormatting('ko_KR', null);
@@ -72,48 +65,6 @@ void main() async {
 class BobMooApp extends StatelessWidget {
   const BobMooApp({super.key});
 
-  static final FirebaseAnalyticsObserver _analyticsObserver =
-      FirebaseAnalyticsObserver(
-        analytics: FirebaseAnalytics.instance,
-        nameExtractor: (settings) {
-          final rawRouteName = settings.name;
-          final isWidgetCallbackRoute = () {
-            if (rawRouteName == null || rawRouteName.isEmpty) {
-              return true;
-            }
-            if (rawRouteName.startsWith('/CALLBACK')) {
-              return true;
-            }
-
-            final uri = Uri.tryParse(rawRouteName);
-            if ((uri?.path ?? '').toUpperCase().startsWith('/CALLBACK')) {
-              return true;
-            }
-
-            return rawRouteName.toUpperCase().contains(':/CALLBACK');
-          }();
-
-          final normalizedRouteName = isWidgetCallbackRoute
-              ? '/'
-              : rawRouteName;
-
-          switch (normalizedRouteName) {
-            case '/':
-              return 'app_gate_screen';
-            case '/onboarding':
-              return 'onboarding_screen';
-            case '/select_school':
-              return 'select_school_screen';
-            case '/home':
-              return 'home_screen';
-            case '/settings':
-              return 'settings_screen';
-            default:
-              return normalizedRouteName ?? 'unknown_screen';
-          }
-        },
-      );
-
   @override
   Widget build(BuildContext context) {
     return ScreenUtilInit(
@@ -145,10 +96,6 @@ class BobMooApp extends StatelessWidget {
                 ? "/"
                 : rawRouteName;
 
-            AppLogger.d(
-              'onGenerateRoute raw=$rawRouteName, normalized=$normalizedRouteName, arguments=${settings.arguments}',
-              tag: 'Router',
-            );
             switch (normalizedRouteName) {
               // 앱 시작점
               case "/":
@@ -168,19 +115,14 @@ class BobMooApp extends StatelessWidget {
               case "/select_school":
                 final args = settings.arguments;
                 bool allowBack = false;
-                String entryPoint = 'onboarding';
 
                 if (args is Map<String, dynamic>) {
                   allowBack = args['allowBack'] as bool? ?? false;
-                  entryPoint = args['entryPoint'] as String? ?? 'onboarding';
                 }
 
                 return MaterialPageRoute<University?>(
                   settings: settings,
-                  builder: (_) => SelectSchoolScreen(
-                    allowBack: allowBack,
-                    entryPoint: entryPoint,
-                  ),
+                  builder: (_) => SelectSchoolScreen(allowBack: allowBack),
                 );
 
               // 홈화면 라우트
@@ -217,10 +159,9 @@ class BobMooApp extends StatelessWidget {
 
               // 잘못된 라우트 이름
               default:
-                AppLogger.w(
-                  'Unknown route requested: $normalizedRouteName (raw: $rawRouteName)',
-                  tag: 'Router',
-                );
+                if (kDebugMode) {
+                  debugPrint('Unknown route: $normalizedRouteName ($rawRouteName)');
+                }
                 return MaterialPageRoute(
                   settings: settings,
                   builder: (_) => const Scaffold(
@@ -231,7 +172,6 @@ class BobMooApp extends StatelessWidget {
           },
           title: '밥묵자',
           theme: _getThemeData(),
-          navigatorObservers: [_analyticsObserver],
           locale: const Locale('ko', 'KR'), // 앱의 기본 언어를 한국어로 설정
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,

@@ -6,7 +6,6 @@ import 'package:bobmoo/ui/components/cards/setting_section_card.dart';
 import 'package:bobmoo/ui/theme/app_colors.dart';
 import 'package:bobmoo/models/university.dart';
 import 'package:bobmoo/providers/univ_provider.dart';
-import 'package:bobmoo/services/analytics_service.dart';
 import 'package:bobmoo/ui/theme/app_typography.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
@@ -85,8 +84,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   Future<void> _saveSelectedCafeteria(
     String cafeteriaName,
   ) async {
-    final previousCafeteria = _selectedCafeteria;
-    if (previousCafeteria == cafeteriaName) {
+    if (_selectedCafeteria == cafeteriaName) {
       return;
     }
 
@@ -105,13 +103,6 @@ class _SettingsScreenState extends State<SettingsScreen>
 
     // async 함수에서 context를 사용할 때는 항상 mounted 여부를 확인하는 것이 안전합니다.
     if (!mounted) return;
-
-    final schoolId = context.read<UnivProvider>().selectedUniversity?.schoolId;
-    AnalyticsService.instance.logWidgetDefaultCafeteriaChange(
-      schoolId: schoolId,
-      previousCafeteria: previousCafeteria,
-      newCafeteria: cafeteriaName,
-    );
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -140,7 +131,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           context,
         ).pushNamed<University?>(
           "/select_school",
-          arguments: {'allowBack': true, 'entryPoint': 'settings'},
+          arguments: {'allowBack': true},
         );
 
     if (!mounted) return;
@@ -151,13 +142,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _sendFeedback() async {
-    final schoolId = context.read<UnivProvider>().selectedUniversity?.schoolId;
     final selectedSchool = context.read<UnivProvider>().univName;
-
-    AnalyticsService.instance.logFeedbackTap(
-      schoolId: schoolId,
-      appVersion: _appVersion,
-    );
 
     final osVersion =
         '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';

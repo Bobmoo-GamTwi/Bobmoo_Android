@@ -6,7 +6,7 @@ import 'package:bobmoo/collections/restaurant_collection.dart';
 import 'package:bobmoo/constants/storage_keys.dart';
 import 'package:bobmoo/models/menu_model.dart';
 import 'package:bobmoo/services/menu_service.dart';
-import 'package:bobmoo/utils/app_logger.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:isar_community/isar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -112,10 +112,6 @@ class MealRepository {
 
     if (shouldFetchFromApi) {
       // 2a. 캐시가 없거나 오래되었으면 API 호출
-      AppLogger.d(
-        "API 데이터 갱신 요청 (Cache Miss/Stale/Force) - 날짜: $targetDate, 학교: $schoolNameK",
-        tag: "CACHE",
-      );
       try {
         final meals = await _fetchFromApiAndSave(
           targetDate,
@@ -126,7 +122,7 @@ class MealRepository {
           dataSource: MealDataSource.apiFetched,
         );
       } catch (e, stackTrace) {
-        AppLogger.e("API 호출 실패", error: e, stackTrace: stackTrace, tag: "API");
+        if (kDebugMode) debugPrint("API 호출 실패: $e\n$stackTrace");
 
         // API 호출 실패 시, DB에 오래된 데이터라도 있는지 확인 후 반환
         final staleData = await fetchFromDb(targetDate);
@@ -138,11 +134,6 @@ class MealRepository {
       }
     } else {
       // 2b. 캐시가 유효하면 DB에서 바로 반환
-      AppLogger.i(
-        "DB에서 유효한 캐시 데이터를 불러왔습니다 (Cache Hit) - 날짜: $targetDate",
-        tag: "CACHE",
-      );
-
       return MealFetchResult(
         meals: await fetchFromDb(targetDate),
         dataSource: MealDataSource.dbHit,
@@ -245,7 +236,6 @@ class MealRepository {
     final bool isToday = responseDate.isAtSameMomentAs(
       DateUtils.dateOnly(DateTime.now()),
     );
-    bool isEmptyResponse = false;
 
     await isar.writeTxn(() async {
       // 요청 중에 학교가 바뀌었으면 늦게 도착한 이전 학교 응답은 버립니다.
@@ -272,7 +262,6 @@ class MealRepository {
       // Empty 응답은 성공 캐시로 저장하지 않습니다.
       // 기존 Meal 데이터는 유지하고, cacheStatus만 제거해 다음 진입 시 API를 다시 호출하게 합니다.
       if (newMeals.isEmpty) {
-        isEmptyResponse = true;
         await isar.menuCacheStatuses
             .filter()
             .dateEqualTo(responseDate)
@@ -289,12 +278,6 @@ class MealRepository {
       // 3. 캐시 상태 정보 업데이트
       await _updateCacheStatus(responseDate);
     });
-
-    if (isEmptyResponse) {
-      AppLogger.d("⚠️ [Empty Response] 캐시 갱신 없이 유지: $responseDate");
-    } else {
-      AppLogger.d("💾 DB 저장 완료: $responseDate");
-    }
   }
 
   /// Restaurant 조회/생성/업데이트
