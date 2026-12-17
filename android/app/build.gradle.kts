@@ -1,5 +1,6 @@
 import java.util.Properties
 import java.io.FileInputStream
+import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -95,6 +96,27 @@ android {
 
     buildFeatures {
         compose = true
+    }
+}
+
+// BASE_URL 없이 만든 앱은 시작하자마자 꺼지므로 빌드 단계에서 막는다.
+// Gradle sync는 통과하도록 설정 시점이 아닌 preBuild 실행 시점에 검사한다.
+val hasBaseUrl = (project.findProperty("dart-defines") as String?)
+    .orEmpty()
+    .split(",")
+    .filter { it.isNotEmpty() }
+    .map { String(Base64.getDecoder().decode(it)) }
+    .any { it.startsWith("BASE_URL=") && it.length > "BASE_URL=".length }
+
+tasks.matching { it.name == "preBuild" }.configureEach {
+    doFirst {
+        if (!hasBaseUrl) {
+            // Windows에서 Flutter가 Gradle 출력의 한글을 깨뜨려 영어로 쓴다.
+            throw GradleException(
+                "BASE_URL is missing. Add --dart-define=BASE_URL=<server url>, " +
+                    "e.g. flutter build apk --dart-define=BASE_URL=https://example.com"
+            )
+        }
     }
 }
 
