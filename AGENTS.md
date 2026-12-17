@@ -84,16 +84,16 @@ bobmoo_android/
 
 ```bash
 # 개발
-flutter run --flavor dev
-flutter run --flavor prod
+flutter run --flavor dev --dart-define=BASE_URL=https://bobmoo.site
+flutter run --flavor prod --dart-define=BASE_URL=https://bobmoo.site
 
 # 테스트
 flutter test
 flutter test test/menu_model_test.dart
 
 # 빌드
-flutter build apk --flavor prod --release
-flutter build appbundle --flavor prod --release
+flutter build apk --flavor prod --release --dart-define=BASE_URL=https://bobmoo.site
+flutter build appbundle --flavor prod --release --dart-define=BASE_URL=https://bobmoo.site
 
 # Isar 코드 생성
 dart run build_runner build
