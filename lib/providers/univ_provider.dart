@@ -5,7 +5,7 @@ import 'package:bobmoo/locator.dart';
 import 'package:bobmoo/models/university.dart';
 import 'package:bobmoo/repositories/meal_repository.dart';
 import 'package:bobmoo/services/widget_update_service.dart';
-import 'package:flutter/foundation.dart';
+import 'package:bobmoo/utils/app_logger.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,14 +30,18 @@ class UnivProvider extends ChangeNotifier {
           jsonDecode(jsonString) as Map<String, dynamic>?,
         );
       } catch (e) {
-        if (kDebugMode) debugPrint('저장된 대학교 JSON 디코딩 실패: $e');
+        AppLogger.w('저장된 대학교 JSON 디코딩 실패: $e', tag: 'UnivProvider');
       }
 
       if (univ != null) {
         _selectedUniversity = univ;
         _lastUnivColor = univ.hexToColor();
       } else {
-        if (kDebugMode) debugPrint('저장된 대학교 데이터가 손상되어 삭제합니다.');
+        AppLogger.w(
+          '저장된 대학교 데이터가 손상되었거나 최신 모델 구조와 일치하지 않아 삭제합니다. (Key: ${LocalStorageKeys.selectedUniv})',
+          tag: 'UnivProvider',
+        );
+
         // 깨진 데이터 삭제 및 변수 초기화
         await prefs.remove(LocalStorageKeys.selectedUniv);
         _selectedUniversity = null;
@@ -57,11 +61,20 @@ class UnivProvider extends ChangeNotifier {
 
     // 선택한 학교가 이전에 선택한 학교와 같다면? (변경 안함)
     if (_selectedUniversity == univ) {
+      // 아무런 변화 없음
+      AppLogger.i(
+        "학교 업데이트 스킵: 동일한 학교가 다시 선택됨 (id=${univ?.schoolId}, name=${univ?.schoolNameK})",
+        tag: "UnivProvider",
+      );
       return;
     }
 
+    AppLogger.i("학교 변경 감지: Repository를 통해 식단 캐시 무효화 시작", tag: "UnivProvider");
+
     // 캐시 정책 책임은 Repository로 위임합니다.
     await locator<MealRepository>().onSchoolChanged();
+
+    AppLogger.i("캐시 무효화 완료", tag: "UnivProvider");
 
     _selectedUniversity = univ;
 

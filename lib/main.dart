@@ -11,7 +11,7 @@ import 'package:bobmoo/screens/onboarding_screen.dart';
 import 'package:bobmoo/screens/select_school_screen.dart';
 import 'package:bobmoo/screens/settings_screen.dart';
 import 'package:bobmoo/services/background_service.dart';
-import 'package:flutter/foundation.dart';
+import 'package:bobmoo/utils/app_logger.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -96,6 +96,10 @@ class BobMooApp extends StatelessWidget {
                 ? "/"
                 : rawRouteName;
 
+            AppLogger.d(
+              'onGenerateRoute raw=$rawRouteName, normalized=$normalizedRouteName, arguments=${settings.arguments}',
+              tag: 'Router',
+            );
             switch (normalizedRouteName) {
               // 앱 시작점
               case "/":
@@ -159,9 +163,10 @@ class BobMooApp extends StatelessWidget {
 
               // 잘못된 라우트 이름
               default:
-                if (kDebugMode) {
-                  debugPrint('Unknown route: $normalizedRouteName ($rawRouteName)');
-                }
+                AppLogger.w(
+                  'Unknown route requested: $normalizedRouteName (raw: $rawRouteName)',
+                  tag: 'Router',
+                );
                 return MaterialPageRoute(
                   settings: settings,
                   builder: (_) => const Scaffold(

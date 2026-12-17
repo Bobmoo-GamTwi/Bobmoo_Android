@@ -9,8 +9,8 @@ import 'package:bobmoo/models/meal_widget_data.dart';
 import 'package:bobmoo/models/menu_model.dart';
 import 'package:bobmoo/models/university.dart';
 import 'package:bobmoo/repositories/meal_repository.dart';
+import 'package:bobmoo/utils/app_logger.dart';
 import 'package:bobmoo/utils/meal_utils.dart';
-import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,6 +25,7 @@ class WidgetUpdateService {
   /// 갱신 중에 다시 호출되면 버리지 않고 끝난 뒤 한 번 더 실행합니다.
   static Future<bool> updateWidget() async {
     if (_isWidgetUpdateInProgress) {
+      AppLogger.d("위젯 업데이트 예약: 기존 업데이트 처리 중", tag: "WIDGET");
       _rerunRequested = true;
       return true;
     }
@@ -51,7 +52,12 @@ class WidgetUpdateService {
       );
       await refreshAllWidgets();
     } catch (e, stackTrace) {
-      if (kDebugMode) debugPrint("위젯 초기화 실패: $e\n$stackTrace");
+      AppLogger.e(
+        "위젯 초기화 실패",
+        error: e,
+        stackTrace: stackTrace,
+        tag: "WIDGET",
+      );
     }
   }
 
@@ -69,13 +75,19 @@ class WidgetUpdateService {
           final json = jsonDecode(jsonString) as Map<String, dynamic>?;
           targetUniv = University.tryFromJson(json);
         } catch (e, stackTrace) {
-          if (kDebugMode) debugPrint("대학교 JSON 디코딩 실패: $e\n$stackTrace");
+          AppLogger.e(
+            "대학교 JSON 디코딩 실패",
+            error: e,
+            stackTrace: stackTrace,
+            tag: "WIDGET",
+          );
           targetUniv = null;
         }
       }
 
       // 선택된 학교가 없거나 데이터가 손상되었으면 종료
       if (targetUniv == null) {
+        AppLogger.w("선택한 학교가 없어 위젯 업데이트를 스킵합니다.", tag: "WIDGET");
         return true;
       }
       // 1. 날짜에 해당하는 식단 가져오기
@@ -90,9 +102,19 @@ class WidgetUpdateService {
       final widgetDatacontainer = _buildWidgetData(mealsForWidget);
 
       await _saveAllCafeteriasWidgetData(widgetDatacontainer);
+
+      AppLogger.i(
+        "${widgetDatacontainer.cafeterias.length}개 식당 위젯 데이터 업데이트 성공!",
+        tag: "WIDGET",
+      );
       return true;
     } catch (e, stackTrace) {
-      if (kDebugMode) debugPrint("위젯 업데이트 에러: $e\n$stackTrace");
+      AppLogger.e(
+        "위젯 업데이트 에러",
+        error: e,
+        stackTrace: stackTrace,
+        tag: "WIDGET",
+      );
       return false;
     }
   }

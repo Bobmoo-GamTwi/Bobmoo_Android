@@ -40,7 +40,7 @@ bobmoo_android/
 | 라우팅 추가 | `lib/main.dart` `onGenerateRoute` | Glance 위젯 콜백 경로 정규화 로직 주의 |
 | 위젯 데이터 변경 | `lib/screens/home_widget_sync_helper.dart` → `lib/services/widget_service.dart` | Flutter→Android HomeWidget 브릿지 |
 | 배경 동기화 | `lib/services/background_service.dart` | `@pragma('vm:entry-point')` 유지 필수 |
-| 개발용 로그 | `if (kDebugMode) debugPrint(...)` | 분석·크래시 도구 없음 |
+| 개발용 로그 | `lib/utils/app_logger.dart` | 디버그 빌드에서만 출력 |
 | Isar 스키마 변경 | `lib/collections/*.dart` → `build_runner build` | `.g.dart` 재생성 필수 |
 | Android 위젯 UI | `android/.../widget/ui/` | Jetpack Glance Composable |
 | 브랜치/커밋/PR 규칙 | `.claude/skills/shared/conventions.md` | 단일 소스. git-master 스킬 참조 |
